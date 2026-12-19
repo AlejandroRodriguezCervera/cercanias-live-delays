@@ -34,7 +34,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.12"
-      - run: uv pip install --system -e ".[hub]"
+      - run: uv pip install -e ".[hub]"
       - name: Archive static schedule
         if: github.event.schedule == '15 3 * * *'
         run: cercanias static
