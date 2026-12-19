@@ -9,7 +9,13 @@ from string import Template
 
 import duckdb
 
-from .config import NUCLEOS, ON_TIME_THRESHOLD_S, Settings
+from .config import (
+    MAX_PLAUSIBLE_DELAY_S,
+    MIN_PLAUSIBLE_DELAY_S,
+    NUCLEOS,
+    ON_TIME_THRESHOLD_S,
+    Settings,
+)
 
 log = logging.getLogger(__name__)
 
@@ -54,6 +60,8 @@ def build(settings: Settings, con: duckdb.DuckDBPyConnection | None = None) -> d
         "BRONZE": settings.bronze_dir.as_posix(),
         "STATIC": settings.static_dir.as_posix(),
         "ON_TIME_S": str(ON_TIME_THRESHOLD_S),
+        "MIN_DELAY_S": str(MIN_PLAUSIBLE_DELAY_S),
+        "MAX_DELAY_S": str(MAX_PLAUSIBLE_DELAY_S),
     }
     create_raw_views(con, settings.bronze_dir)
     for name in SQL_FILES:

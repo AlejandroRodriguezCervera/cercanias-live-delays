@@ -56,7 +56,12 @@ SELECT
         x.trip_delay_s,
         x.stop_delay_s,
         epoch(x.predicted_ts) - epoch(local_ts(x.service_date, st.sched_arrival_s))
-    )::INTEGER                                                               AS delay_s
+    )::INTEGER                                                               AS delay_raw_s,
+    -- The feed occasionally publishes impossible predictions (arrival times in
+    -- the past, trains half an hour early). They are kept in delay_raw_s but
+    -- excluded from delay_s; quality.py tracks how often this happens.
+    CASE WHEN delay_raw_s BETWEEN ${MIN_DELAY_S} AND ${MAX_DELAY_S} THEN delay_raw_s END
+                                                                             AS delay_s
 FROM dated x
 LEFT JOIN stg_stop_times st ON st.trip_id = x.trip_id AND st.stop_id = x.next_stop_id
 -- a stop can appear twice on loop lines: keep the visit closest in time

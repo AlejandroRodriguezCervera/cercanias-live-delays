@@ -36,6 +36,10 @@ NUCLEOS: dict[str, str] = {
 # less than 3 minutes late.
 ON_TIME_THRESHOLD_S = 180
 
+# Predictions outside this window are treated as feed errors, not delays.
+MIN_PLAUSIBLE_DELAY_S = -15 * 60
+MAX_PLAUSIBLE_DELAY_S = 6 * 3600
+
 
 def _env_path(name: str, default: str) -> Path:
     return Path(os.environ.get(name, default)).expanduser()

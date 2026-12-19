@@ -55,3 +55,36 @@ def test_build_and_metrics(settings):
     assert done["T1"] and done["1054L23001C3"]
 
     assert all(r.passed for r in run_checks(con)), run_checks(con)
+
+    # feed glitches (e.g. predicted arrival in the past) are quarantined and
+    # the quality gate trips when they become frequent
+    con.execute(
+        "UPDATE silver_trip_observations SET delay_raw_s = -5000, delay_s = NULL "
+        "WHERE trip_id = 'T2'"
+    )
+    check = {r.name: r for r in run_checks(con)}["implausible_predictions_rare"]
+    assert not check.passed
+
+
+def test_implausible_prediction_is_quarantined(settings):
+    import datetime as dt
+
+    from cercanias.feeds import parse_trip_updates
+    from cercanias.storage import BronzeWriter
+
+    from .conftest import T0, make_renfe_style_update
+
+    # predicted arrival 2 h *before* the scheduled time: a feed glitch
+    ts = T0 + dt.timedelta(minutes=31)
+    msg = make_renfe_style_update(ts, "1054L23001C3", "B", T0 - dt.timedelta(hours=1))
+    w = BronzeWriter(settings.bronze_dir)
+    w.add("trip_updates", parse_trip_updates(msg, ts))
+    w.flush()
+    con = connect(":memory:")
+    build(settings, con)
+    raw, clean = con.execute(
+        "SELECT delay_raw_s, delay_s FROM silver_trip_observations "
+        "WHERE trip_id = '1054L23001C3' AND obs_ts = ?",
+        [ts],
+    ).fetchone()
+    assert raw < -3600 and clean is None
