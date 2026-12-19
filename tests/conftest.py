@@ -69,13 +69,14 @@ def static_zip() -> bytes:
         "5154L,1,0,0,0,0,0,0,20261214  ,20261214  \n",
         "trips.txt": "route_id,service_id,trip_id\n"
         "10T0001C3,1054L,T1\n10T0001C3,1054L,T2\n51T0001R2,5154L,T3\n"
-        "10T0001C3,1054L,1054L23001C3\n",
+        "10T0001C3,1054L,1054L23001C3\n10T0001C3,1054L,T4\n",
         "stop_times.txt": "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n"
         "T1,08:00:00,08:00:00,A,001\nT1,08:20:00,08:21:00,B,002\nT1,08:40:00,08:40:00,C,003\n"
         "T2,08:10:00,08:10:00,A,001\nT2,08:30:00,08:31:00,B,002\nT2,08:50:00,08:50:00,C,003\n"
         "T3,08:05:00,08:05:00,A,001\nT3,08:45:00,08:45:00,C,002\n"
         "1054L23001C3,08:15:00,08:15:00,A,001\n1054L23001C3,08:35:00,08:36:00,B,002  \n"
-        "1054L23001C3,08:55:00,08:55:00,C,003\n",
+        "1054L23001C3,08:55:00,08:55:00,C,003\n"
+        "T4,07:30:00,07:30:00,A,001\nT4,08:05:00,08:05:00,C,002\n",
     }
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as zf:
@@ -104,8 +105,12 @@ def settings(tmp_path: Path) -> Settings:
     archive_static(static_zip(), s.static_dir, snapshot="20261213")
     writer = BronzeWriter(s.bronze_dir)
     # T1: 2 min late -> 5 min late. T2: on time. T3: cancelled.
+    # T4 was scheduled to depart before collection started and is running 10 min late.
     snaps = [
-        (T0 + timedelta(minutes=5), [("T1", 120, False), ("T2", 0, False), ("T3", None, True)]),
+        (
+            T0 + timedelta(minutes=5),
+            [("T1", 120, False), ("T2", 0, False), ("T3", None, True), ("T4", 600, False)],
+        ),
         (T0 + timedelta(minutes=25), [("T1", 240, False), ("T2", 30, False), ("T3", None, True)]),
         (T0 + timedelta(minutes=45), [("T1", 300, False), ("T2", 60, False)]),
     ]
@@ -127,5 +132,12 @@ def settings(tmp_path: Path) -> Settings:
     ]:
         msg = make_renfe_style_update(ts, "1054L23001C3", stop, pred)
         writer.add("trip_updates", parse_trip_updates(msg, ts))
+    # Heartbeat snapshots every 5 min (only the cancelled T3) so the collector
+    # is "running" around every scheduled departure and after every arrival.
+    for minute in range(-2, 66, 5):
+        ts = T0 + timedelta(minutes=minute)
+        writer.add(
+            "trip_updates", parse_trip_updates(make_trip_updates(ts, [("T3", None, True)]), ts)
+        )
     writer.flush()
     return s

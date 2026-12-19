@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 import signal
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
@@ -37,6 +38,7 @@ class Collector:
     feeds: tuple[str, ...] = FEEDS
     flush_every_s: float = 300.0
     client: httpx.Client | None = None
+    on_flush: Callable[[], None] | None = None
     stats: dict[str, FeedStats] = field(default_factory=dict)
     _last_ts: dict[str, datetime | None] = field(default_factory=dict)
     _stop: bool = False
@@ -96,7 +98,8 @@ class Collector:
                 n = self.poll_once()
                 log.info("poll: %d new rows, %d buffered", n, self.writer.pending())
                 if tick - last_flush >= self.flush_every_s:
-                    self.writer.flush()
+                    if self.writer.flush() and self.on_flush:
+                        self.on_flush()
                     last_flush = tick
                 if duration_s is not None and tick - start >= duration_s:
                     break

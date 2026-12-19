@@ -72,37 +72,70 @@ QUALIFY row_number() OVER (
 ) = 1;
 
 -- 2) One row per trip and service day.
+--
+--    `completed` marks trips whose final delay can be trusted. A collection
+--    window is a biased sample: trains scheduled to arrive *before* the
+--    collector started but still running late are caught finishing, while
+--    their on-time siblings are already gone. So a trip only counts when
+--      a) the collector was running at its scheduled departure,
+--      b) it was tracked to the terminus (or past its scheduled arrival), and
+--      c) it then left the feed while the collector was still running.
 CREATE OR REPLACE TABLE silver_trips AS
+WITH snapshots AS (
+    SELECT DISTINCT obs_ts FROM silver_trip_observations
+),
+agg AS (
+    SELECT
+        o.trip_id,
+        o.start_date,
+        o.service_date,
+        any_value(o.route_id)                                   AS route_id,
+        any_value(o.line)                                       AS line,
+        any_value(o.nucleo_code)                                AS nucleo_code,
+        any_value(d.n_stops)                                    AS n_stops,
+        any_value(d.sched_start_s)                              AS sched_start_s,
+        any_value(d.sched_end_s)                                AS sched_end_s,
+        any_value(d.last_stop_id)                               AS last_stop_id,
+        min(o.obs_ts)                                           AS first_seen,
+        max(o.obs_ts)                                           AS last_seen,
+        count(*)                                                AS n_obs,
+        bool_or(o.cancelled)                                    AS cancelled,
+        arg_min(o.delay_s, o.obs_ts) FILTER (WHERE o.delay_s IS NOT NULL) AS delay_first_s,
+        arg_max(o.delay_s, o.obs_ts) FILTER (WHERE o.delay_s IS NOT NULL) AS delay_last_s,
+        max(o.delay_s)                                          AS delay_max_s,
+        avg(o.delay_s)                                          AS delay_mean_s,
+        arg_max(o.next_stop_id, o.obs_ts)                       AS last_next_stop_id,
+        any_value(d.trip_id) IS NOT NULL                        AS matched_schedule
+    FROM silver_trip_observations o
+    LEFT JOIN dim_trip d USING (trip_id)
+    GROUP BY o.trip_id, o.start_date, o.service_date
+),
+flags AS (
+    SELECT
+        a.*,
+        local_ts(a.service_date, a.sched_start_s)               AS sched_start_ts,
+        local_ts(a.service_date, a.sched_end_s)                 AS sched_end_ts,
+        EXISTS (
+            SELECT 1 FROM snapshots s
+            WHERE s.obs_ts BETWEEN local_ts(a.service_date, a.sched_start_s) - INTERVAL 3 MINUTE
+                               AND local_ts(a.service_date, a.sched_start_s) + INTERVAL 3 MINUTE
+        )                                                       AS seen_from_start,
+        EXISTS (
+            SELECT 1 FROM snapshots s
+            WHERE s.obs_ts BETWEEN a.last_seen + INTERVAL 1 MINUTE
+                               AND a.last_seen + INTERVAL 10 MINUTE
+        )                                                       AS left_feed
+    FROM agg a
+)
 SELECT
-    o.trip_id,
-    o.start_date,
-    o.service_date,
-    any_value(o.route_id)                                   AS route_id,
-    any_value(o.line)                                       AS line,
-    any_value(o.nucleo_code)                                AS nucleo_code,
-    any_value(d.n_stops)                                    AS n_stops,
-    any_value(d.sched_start_s)                              AS sched_start_s,
-    any_value(d.sched_end_s)                                AS sched_end_s,
-    min(o.obs_ts)                                           AS first_seen,
-    max(o.obs_ts)                                           AS last_seen,
-    count(*)                                                AS n_obs,
-    bool_or(o.cancelled)                                    AS cancelled,
-    arg_min(o.delay_s, o.obs_ts) FILTER (WHERE o.delay_s IS NOT NULL) AS delay_first_s,
-    arg_max(o.delay_s, o.obs_ts) FILTER (WHERE o.delay_s IS NOT NULL) AS delay_last_s,
-    max(o.delay_s)                                          AS delay_max_s,
-    avg(o.delay_s)                                          AS delay_mean_s,
-    any_value(d.trip_id) IS NOT NULL                        AS matched_schedule,
-    -- A trip counts as completed when it was still being tracked on its way to
-    -- the terminus (or past its scheduled end). Only completed trips give a
-    -- trustworthy final delay; trips cut off by the collection window do not.
+    * EXCLUDE (last_stop_id, last_next_stop_id),
     coalesce(
-        arg_max(o.next_stop_id, o.obs_ts) = any_value(d.last_stop_id)
-        OR max(o.obs_ts) >= local_ts(o.service_date, any_value(d.sched_end_s)) - INTERVAL 5 MINUTE,
+        seen_from_start
+        AND left_feed
+        AND (last_next_stop_id = last_stop_id OR last_seen >= sched_end_ts - INTERVAL 5 MINUTE),
         false
-    )                                                       AS completed
-FROM silver_trip_observations o
-LEFT JOIN dim_trip d USING (trip_id)
-GROUP BY o.trip_id, o.start_date, o.service_date;
+    )                                                           AS completed
+FROM flags;
 
 -- 3) Observed stop arrivals inferred from vehicle positions.
 --    The first snapshot where a train is STOPPED_AT a stop approximates its

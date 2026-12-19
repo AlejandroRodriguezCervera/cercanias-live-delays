@@ -77,3 +77,23 @@ def build(settings: Settings, con: duckdb.DuckDBPyConnection | None = None) -> d
         ).fetchall()
     ]
     return {t: con.execute(f'SELECT count(*) FROM "{t}"').fetchone()[0] for t in tables}
+
+
+def rebuild(settings: Settings):
+    """Build into a temporary file and swap it in atomically.
+
+    DuckDB allows a single writer, so readers (the dashboard) keep using the
+    previous warehouse until the new one is complete. Returns (counts, checks).
+    """
+    from .quality import run_checks
+
+    tmp = settings.warehouse.with_suffix(".building.duckdb")
+    tmp.unlink(missing_ok=True)
+    con = connect(tmp)
+    try:
+        counts = build(settings, con)
+        results = run_checks(con)
+    finally:
+        con.close()
+    tmp.replace(settings.warehouse)
+    return counts, results

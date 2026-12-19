@@ -25,6 +25,9 @@ def collect(
     duration: float = typer.Option(None, help="Stop after N seconds (default: run forever)."),
     interval: float = typer.Option(None, help="Seconds between polls (default 30)."),
     flush_every: float = typer.Option(300, help="Seconds between Parquet flushes."),
+    build: bool = typer.Option(
+        False, "--build", help="Rebuild the warehouse after every flush (live dashboard)."
+    ),
 ) -> None:
     """Poll the GTFS-RT feeds and land snapshots in the bronze layer."""
     from .collector import Collector
@@ -32,7 +35,17 @@ def collect(
     settings = Settings()
     if interval:
         settings = Settings(poll_interval_s=interval)
-    Collector(settings, flush_every_s=flush_every).run(duration_s=duration)
+    on_flush = None
+    if build:
+        from .pipeline import rebuild
+
+        def on_flush() -> None:
+            try:
+                rebuild(settings)
+            except Exception:  # keep collecting even if a build fails
+                logging.getLogger(__name__).exception("warehouse rebuild failed")
+
+    Collector(settings, flush_every_s=flush_every, on_flush=on_flush).run(duration_s=duration)
 
 
 @app.command("static")
@@ -60,20 +73,9 @@ def compact() -> None:
 @app.command()
 def build() -> None:
     """Build silver and gold tables in DuckDB and run data quality checks."""
-    from .pipeline import build as run_build
-    from .pipeline import connect
-    from .quality import run_checks
+    from .pipeline import rebuild
 
-    s = Settings()
-    # Build into a temporary file and swap it in, so readers (the dashboard)
-    # never see a half-built warehouse or hit DuckDB's single-writer lock.
-    tmp = s.warehouse.with_suffix(".building.duckdb")
-    tmp.unlink(missing_ok=True)
-    con = connect(tmp)
-    counts = run_build(s, con)
-    results = run_checks(con)
-    con.close()
-    tmp.replace(s.warehouse)
+    counts, results = rebuild(Settings())
     for table, n in counts.items():
         typer.echo(f"{table:32s} {n:>10,d}")
     failed = 0

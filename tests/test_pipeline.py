@@ -9,7 +9,7 @@ def _q(con, sql):
 def test_build_and_metrics(settings):
     con = connect(":memory:")
     counts = build(settings, con)
-    assert counts["silver_trips"] == 4
+    assert counts["silver_trips"] == 5
 
     t1 = _q(
         con,
@@ -52,7 +52,9 @@ def test_build_and_metrics(settings):
     assert r == [("20261214", 180, "C3")]
 
     done = dict(_q(con, "SELECT trip_id, completed FROM silver_trips"))
-    assert done["T1"] and done["1054L23001C3"]
+    assert done["T1"] and done["T2"] and done["1054L23001C3"]
+    # departed before the collector started: a biased sample, excluded
+    assert not done["T4"]
 
     assert all(r.passed for r in run_checks(con)), run_checks(con)
 

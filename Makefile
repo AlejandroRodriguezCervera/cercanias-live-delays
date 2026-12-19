@@ -13,7 +13,7 @@ static:
 	cercanias static
 
 collect:
-	cercanias collect
+	cercanias collect --build --flush-every 120
 
 build:
 	cercanias build
