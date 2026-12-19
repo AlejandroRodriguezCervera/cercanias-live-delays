@@ -1,0 +1,45 @@
+# Scheduled collector: polls the Renfe GTFS-RT feeds for ~25 minutes per run
+# and publishes the Parquet snapshots to a Hugging Face dataset. Once a day it
+# also archives the static schedule, which Renfe publishes as a rolling window.
+#
+# Setup: repository secret HF_TOKEN (write token) and repository variable
+# HF_DATASET (e.g. "your-user/cercanias-gtfs-rt"). Without HF_DATASET the
+# workflow is skipped.
+name: Collect GTFS-RT
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"   # real-time snapshots
+    - cron: "15 3 * * *"     # daily static schedule snapshot
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: "Minutes to collect"
+        default: "25"
+
+concurrency:
+  group: collector-${{ github.event.schedule || 'manual' }}
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    if: vars.HF_DATASET != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      CERCANIAS_HF_DATASET: ${{ vars.HF_DATASET }}
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv pip install --system -e ".[hub]"
+      - name: Archive static schedule
+        if: github.event.schedule == '15 3 * * *'
+        run: cercanias static
+      - name: Collect real-time feeds
+        if: github.event.schedule != '15 3 * * *'
+        run: cercanias collect --duration $(( ${{ github.event.inputs.minutes || 25 }} * 60 )) --flush-every 600
+      - name: Publish to Hugging Face
+        run: cercanias push --message "Snapshots $(date -u +%FT%H:%MZ)"

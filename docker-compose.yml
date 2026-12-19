@@ -1,0 +1,30 @@
+# `docker compose up` starts the collector and the dashboard.
+# Data is shared through the ./data folder.
+services:
+  static:
+    build: .
+    command: ["static"]
+    volumes: ["./data:/data"]
+
+  collector:
+    build: .
+    command: ["collect", "--flush-every", "300"]
+    restart: unless-stopped
+    depends_on:
+      static:
+        condition: service_completed_successfully
+    volumes: ["./data:/data"]
+
+  # rebuilds the warehouse every 10 minutes from what the collector landed
+  builder:
+    build: .
+    entrypoint: ["/bin/sh", "-c", "while true; do cercanias build || true; sleep 600; done"]
+    depends_on: [collector]
+    volumes: ["./data:/data"]
+
+  dashboard:
+    build: .
+    entrypoint: ["streamlit", "run", "dashboard/app.py", "--server.port=8501", "--server.address=0.0.0.0"]
+    ports: ["8501:8501"]
+    depends_on: [builder]
+    volumes: ["./data:/data"]
