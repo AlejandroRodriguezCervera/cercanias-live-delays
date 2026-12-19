@@ -31,10 +31,11 @@ jobs:
       HF_TOKEN: ${{ secrets.HF_TOKEN }}
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: uv pip install -e ".[hub]"
+          cache: pip
+      - run: pip install -e ".[hub]"
       - name: Archive static schedule
         if: github.event.schedule == '15 3 * * *'
         run: cercanias static
