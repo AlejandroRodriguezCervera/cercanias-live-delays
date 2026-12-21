@@ -95,6 +95,8 @@ def live_view() -> None:
     except Exception as exc:  # network hiccup: keep the page alive
         st.error(f"Could not read the live feed: {exc}")
         return
+    # a few vehicles report (0, 0) or other bogus positions: keep Spain only
+    df = df[df.latitude.between(27, 44.5) & df.longitude.between(-19, 5)]
     if nucleo != "All":
         df = df[df.nucleo == nucleo]
     df = df.assign(status=df.apply(status_of, axis=1) if len(df) else [])
@@ -131,7 +133,12 @@ def live_view() -> None:
             "latitude": False,
             "longitude": False,
         },
-        zoom=5 if nucleo == "All" else 8.5,
+        center=(
+            {"lat": 40.0, "lon": -3.7}
+            if nucleo == "All" or df.empty
+            else {"lat": float(df.latitude.median()), "lon": float(df.longitude.median())}
+        ),
+        zoom=4.8 if nucleo == "All" else 8.5,
         height=560,
         map_style="carto-positron",
     )
