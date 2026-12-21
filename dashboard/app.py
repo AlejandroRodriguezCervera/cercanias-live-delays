@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+import os
+import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -41,12 +43,35 @@ def status_of(row) -> str:
     return "3-10 min late" if row.delay_min <= 10 else "> 10 min late"
 
 
-if not settings.warehouse.exists():
-    st.warning(
-        "No timetable yet. Run `cercanias static` and `cercanias build` once, "
-        "then reload this page."
-    )
-    st.stop()
+DEFAULT_DATASET = "Alexro454/cercanias-gtfs-rt"
+
+
+@st.cache_resource(show_spinner="Downloading the timetable and recent history...")
+def refresh_data(hour: int) -> None:
+    """Self-setup for hosted deployments: timetable, recent history, warehouse.
+
+    Runs at most once per hour per process (``hour`` is the cache key).
+    """
+    from cercanias.hub import pull
+    from cercanias.pipeline import rebuild
+    from cercanias.static_gtfs import download_static
+
+    today = datetime.now(MADRID).strftime("%Y%m%d")
+    if not (settings.static_dir / today).exists():
+        download_static(settings)
+    try:
+        since = datetime.fromtimestamp(time.time() - 13 * 86400).date().isoformat()
+        pull(settings, os.environ.get("CERCANIAS_HF_DATASET", DEFAULT_DATASET), since)
+    except Exception as exc:  # history is optional; the live tab still works
+        st.toast(f"Could not download history: {exc}")
+    rebuild(settings)
+
+
+# A fresh deployment has no data yet: set it up automatically and keep
+# refreshing it hourly. Locally, run the CLI instead (or set CERCANIAS_AUTOSETUP=1).
+if os.environ.get("CERCANIAS_AUTOSETUP") == "1" or not settings.warehouse.exists():
+    os.environ["CERCANIAS_AUTOSETUP"] = "1"
+    refresh_data(int(time.time() // 3600))
 
 with st.sidebar:
     st.header("Filters")

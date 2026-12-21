@@ -1,0 +1,2 @@
+# Used by Streamlit Community Cloud to run dashboard/app.py
+-e .[dashboard,hub]

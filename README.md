@@ -5,7 +5,6 @@
 ![DuckDB](https://img.shields.io/badge/warehouse-DuckDB-yellow)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
-**[Live dashboard](https://alexro454-cercanias-live-delays.hf.space)** ·
 [Dataset](https://huggingface.co/datasets/Alexro454/cercanias-gtfs-rt)
 
 **How late are Spain's commuter trains, where does the delay come from, and can
@@ -189,12 +188,10 @@ repository variable `HF_DATASET`.
 
 ## Hosted dashboard
 
-The dashboard runs as a Docker
-[Hugging Face Space](https://huggingface.co/spaces/Alexro454/cercanias-live-delays),
-redeployed by `.github/workflows/deploy-space.yml` whenever the app changes.
-On start it downloads the timetable and the last 14 days of the published
-dataset, builds the warehouse and keeps collecting in the background
-(`space/start.sh`).
+The same app runs on Streamlit Community Cloud straight from this repository
+(`requirements.txt`). On a fresh deployment it sets itself up: it downloads
+the timetable and the last 14 days of the published dataset, builds the
+warehouse, and refreshes that every hour. The Live tab reads Renfe directly.
 
 ## Delay prediction
 
@@ -236,7 +233,6 @@ src/cercanias/
   report.py       README figures
   hub.py          Hugging Face dataset sync
 dashboard/app.py  Streamlit dashboard
-space/            Hugging Face Space packaging (Dockerfile, start script, deploy)
 tests/            synthetic-feed tests for parsing, storage and the pipeline
 ```
 
