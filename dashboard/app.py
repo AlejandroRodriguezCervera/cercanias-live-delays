@@ -51,6 +51,13 @@ if not settings.warehouse.exists():
 with st.sidebar:
     st.header("Filters")
     nucleo = st.selectbox("Network", ["All", *sorted(set(NUCLEOS.values()))])
+    st.divider()
+    st.markdown(
+        "Real-time data from Renfe's open GTFS-Realtime feeds. "
+        "[Code on GitHub](https://github.com/AlejandroRodriguezCervera/cercanias-live-delays)"
+        " · [Dataset](https://huggingface.co/datasets/Alexro454/cercanias-gtfs-rt)"
+    )
+    st.caption("Independent project, not affiliated with Renfe.")
 
 st.title("Renfe Cercanías: delays in real time")
 live_tab, history_tab = st.tabs(["Live now", "History"])

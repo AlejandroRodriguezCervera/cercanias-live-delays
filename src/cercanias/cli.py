@@ -115,10 +115,15 @@ def push(
 def pull(
     repo: str = typer.Option(None, help="HF dataset id (default: $CERCANIAS_HF_DATASET)."),
     since: str = typer.Option(None, help="Only bronze days from this date (YYYY-MM-DD)."),
+    days: int = typer.Option(None, help="Only the last N days of bronze data."),
 ) -> None:
     """Download the published dataset into the local data directory."""
+    from datetime import date, timedelta
+
     from .hub import pull as hub_pull
 
+    if days and not since:
+        since = (date.today() - timedelta(days=days - 1)).isoformat()
     hub_pull(Settings(), repo, since)
 
 

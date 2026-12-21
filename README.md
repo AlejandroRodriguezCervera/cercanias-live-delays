@@ -5,6 +5,9 @@
 ![DuckDB](https://img.shields.io/badge/warehouse-DuckDB-yellow)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
+**[Live dashboard](https://alexro454-cercanias-live-delays.hf.space)** ·
+[Dataset](https://huggingface.co/datasets/Alexro454/cercanias-gtfs-rt)
+
 **How late are Spain's commuter trains, where does the delay come from, and can
 we predict it?** This project builds its own dataset to answer that: it turns
 Renfe's real-time GTFS-Realtime feeds for every Cercanías / Rodalies network
@@ -184,6 +187,15 @@ cercanias pull --since 2026-12-01 && cercanias build && cercanias report
 To enable it on a fork: add a repository secret `HF_TOKEN` (write token) and a
 repository variable `HF_DATASET`.
 
+## Hosted dashboard
+
+The dashboard runs as a Docker
+[Hugging Face Space](https://huggingface.co/spaces/Alexro454/cercanias-live-delays),
+redeployed by `.github/workflows/deploy-space.yml` whenever the app changes.
+On start it downloads the timetable and the last 14 days of the published
+dataset, builds the warehouse and keeps collecting in the background
+(`space/start.sh`).
+
 ## Delay prediction
 
 *"This C3 is 4 minutes late, 40% through its route. How late will it reach the
@@ -224,6 +236,7 @@ src/cercanias/
   report.py       README figures
   hub.py          Hugging Face dataset sync
 dashboard/app.py  Streamlit dashboard
+space/            Hugging Face Space packaging (Dockerfile, start script, deploy)
 tests/            synthetic-feed tests for parsing, storage and the pipeline
 ```
 
